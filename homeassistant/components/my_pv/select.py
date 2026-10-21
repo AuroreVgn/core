@@ -8,8 +8,8 @@ from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
-from . import MyPVConfigEntry
 from .const import DOMAIN
+from .coordinator import MyPVConfigEntry
 from .entity import MyPVSetupEntity
 
 
@@ -28,7 +28,6 @@ async def async_setup_entry(
             key="bstmode",
             entity_category=EntityCategory.CONFIG,
             translation_key="bstmode",
-            entity_registry_enabled_default=False,
             options=list(config.get("options", {}).keys()),
         )
         entities.append(
