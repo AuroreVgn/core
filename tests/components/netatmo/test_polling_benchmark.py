@@ -16,7 +16,7 @@ from homeassistant.components.netatmo.coordinator import NetatmoDataHandler
 class BenchmarkAuth(AbstractAsyncAuth):
     """Provide a synthetic access token."""
 
-    async def async_get_access_token(self):
+    async def async_get_access_token(self) -> str:
         return "benchmark"
 
 
@@ -24,7 +24,11 @@ class Response:
     """Minimal successful API response."""
 
     status = 200
-    headers = {}
+    ok = True
+    headers = {"content-type": "application/json"}
+
+    async def read(self):
+        return b'{"status": "ok"}'
 
     async def json(self):
         return {"status": "ok"}
@@ -60,8 +64,8 @@ async def test_daily_polling_benchmark(monkeypatch):
         for name in ("home_a", "home_b", "home_c")
     }
     handler._queue = deque(handler.publisher.values())
-    handler._calls_in_the_last_hour.side_effect = (
-        lambda: NetatmoDataHandler._calls_in_the_last_hour(handler)
+    handler._calls_in_the_last_hour.side_effect = lambda: (
+        NetatmoDataHandler._calls_in_the_last_hour(handler)
     )
     samples = {name: [] for name in handler.publisher}
     window = deque()
