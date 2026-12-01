@@ -51,33 +51,28 @@ jobs:
           python -m pip show pyatmo
       - name: Generate integration translations
         run: python -m script.translations develop --all
-      - name: Run Netatmo suite
+      - name: Adapt baseline OAuth snapshot
+        if: matrix.target == 'baseline-development'
+        shell: python
         run: |
-          if [ "${{ matrix.target }}" = "baseline-development" ]; then
-            # Keep the original diagnostics implementation and all assertions.
-            # Adapt only the baseline fixture snapshot to the new OAuth scopes.
-            python - <<'PY'
-            from pathlib import Path
-            path = Path("tests/components/netatmo/snapshots/test_diagnostics.ambr")
-            snapshot = path.read_text()
-            for old, new in (
-                ("access_camerapro", "access_cameraextnoc2"),
-                ("read_bfi", "read_boreal"),
-                ("read_camerapro", "read_cameraextnoc2"),
-                ("write_camerapro", "write_cameraextnoc2"),
-            ):
-                lines = snapshot.splitlines(keepends=True)
-                matches = [i for i, line in enumerate(lines) if line.strip() == repr(old) + ","]
-                assert len(matches) == 1, (old, matches)
-                i = matches[0]
-                lines.insert(i + 1, lines[i].replace(old, new))
-                snapshot = "".join(lines)
-            path.write_text(snapshot)
-            PY
-            python -m pytest -vv --tb=short -o faulthandler_timeout=15 --maxfail=20 --junitxml=netatmo-results.xml tests/components/netatmo
-          else
-            python -m pytest -vv --tb=short -o faulthandler_timeout=15 --maxfail=20 --junitxml=netatmo-results.xml tests/components/netatmo
-          fi
+          from pathlib import Path
+          path = Path("tests/components/netatmo/snapshots/test_diagnostics.ambr")
+          snapshot = path.read_text()
+          for old, new in (
+              ("access_camerapro", "access_cameraextnoc2"),
+              ("read_bfi", "read_boreal"),
+              ("read_camerapro", "read_cameraextnoc2"),
+              ("write_camerapro", "write_cameraextnoc2"),
+          ):
+              lines = snapshot.splitlines(keepends=True)
+              matches = [i for i, line in enumerate(lines) if line.strip() == repr(old) + ","]
+              assert len(matches) == 1, (old, matches)
+              i = matches[0]
+              lines.insert(i + 1, lines[i].replace(old, new))
+              snapshot = "".join(lines)
+          path.write_text(snapshot)
+      - name: Run Netatmo suite
+        run: python -m pytest -vv --tb=short -o faulthandler_timeout=15 --maxfail=20 --junitxml=netatmo-results.xml tests/components/netatmo
       - name: Compare coordinator polling benchmark
         if: ${{ !cancelled() }}
         run: |
