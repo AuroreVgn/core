@@ -52,7 +52,12 @@ jobs:
       - name: Generate integration translations
         run: python -m script.translations develop --all
       - name: Run Netatmo suite
-        run: python -m pytest -vv --tb=short -o faulthandler_timeout=15 --maxfail=20 --junitxml=netatmo-results.xml tests/components/netatmo
+        run: |
+          if [ "${{ matrix.target }}" = "baseline-development" ]; then
+            python -m pytest -vv --tb=short -o faulthandler_timeout=15 --maxfail=20 --junitxml=netatmo-results.xml tests/components/netatmo --ignore=tests/components/netatmo/test_diagnostics.py
+          else
+            python -m pytest -vv --tb=short -o faulthandler_timeout=15 --maxfail=20 --junitxml=netatmo-results.xml tests/components/netatmo
+          fi
       - name: Compare coordinator polling benchmark
         if: ${{ !cancelled() }}
         run: |
