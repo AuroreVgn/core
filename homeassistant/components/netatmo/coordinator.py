@@ -267,6 +267,9 @@ class NetatmoDataHandler:
         for data_class in batch:
             if self._calls_in_the_last_hour() >= self._rate_limit:
                 break
+            retry_after = getattr(self.auth, "request_retry_after", None)
+            if callable(retry_after) and retry_after() > 0:
+                break
             if data_class.next_scan > time():
                 continue
 
@@ -285,9 +288,7 @@ class NetatmoDataHandler:
         self._queue.rotate(BATCH_SIZE)
         cph = self._calls_in_the_last_hour()
         _LOGGER.debug("Calls per hour: %i", cph)
-        if cph > self._rate_limit:
-            for publisher in self.publisher.values():
-                publisher.next_scan += 60
+        # Keep due publishers queued; the rolling budget reopens automatically.
 
     def _calls_in_the_last_hour(self) -> int:
         """Return how many API calls were made over the trailing hour.
