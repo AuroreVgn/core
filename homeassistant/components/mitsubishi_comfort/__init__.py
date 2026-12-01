@@ -42,10 +42,12 @@ def _make_device(
     info: DeviceInfo,
     serial: str,
     address: str,
-    session,
 ) -> IndoorUnit | KumoStation:
     """Create the appropriate device instance from DeviceInfo."""
     cls = IndoorUnit if info.is_indoor_unit else KumoStation
+    # No shared session: the library only closes a connection after each poll
+    # or command when it owns the session, freeing one of the adapter's few
+    # connection slots.
     return cls(
         name=info.label,
         address=address,
@@ -54,7 +56,6 @@ def _make_device(
         serial=serial,
         connect_timeout=DEFAULT_CONNECT_TIMEOUT,
         response_timeout=DEFAULT_RESPONSE_TIMEOUT,
-        session=session,
     )
 
 
@@ -99,19 +100,17 @@ async def async_setup_entry(
     device_registry = dr.async_get(hass)
     owned_macs = {dr.format_mac(info.mac) for info in devices.values() if info.mac}
     for serial, info in devices.items():
-        device_registry.async_get_or_create_device(
+        device_registry.async_get_or_create(
             config_entry_id=entry.entry_id,
-            device_info=dr.DeviceInfo(
-                identifiers={(DOMAIN, serial)},
-                # Connections are globally indexed: registering an empty MAC would
-                # merge every MAC-less device into one registry entry.
-                connections=(
-                    {(dr.CONNECTION_NETWORK_MAC, info.mac)} if info.mac else set()
-                ),
-                manufacturer="Mitsubishi",
-                name=info.label,
-                serial_number=serial,
+            identifiers={(DOMAIN, serial)},
+            # Connections are globally indexed: registering an empty MAC would
+            # merge every MAC-less device into one registry entry.
+            connections=(
+                {(dr.CONNECTION_NETWORK_MAC, info.mac)} if info.mac else set()
             ),
+            manufacturer="Mitsubishi",
+            name=info.label,
+            serial_number=serial,
         )
 
     # Cache the freshly discovered credentials (password, cryptoSerial, MAC) so
@@ -160,7 +159,7 @@ async def async_setup_entry(
             no_address.append(info.label)
             continue
         _LOGGER.debug("Setting up %s at %s", info.label, address)
-        device = _make_device(info, serial, address, session)
+        device = _make_device(info, serial, address)
         coordinators[serial] = MitsubishiComfortCoordinator(
             hass, entry, device, info.mac
         )
@@ -189,9 +188,25 @@ async def async_setup_entry(
         len(incomplete),
     )
 
-    await asyncio.gather(
-        *(c.async_config_entry_first_refresh() for c in coordinators.values())
+    results = await asyncio.gather(
+        *(c.async_config_entry_first_refresh() for c in coordinators.values()),
+        return_exceptions=True,
     )
+    failures: list[ConfigEntryNotReady] = []
+    for result in results:
+        if isinstance(result, ConfigEntryNotReady):
+            failures.append(result)
+        elif isinstance(result, BaseException):
+            raise result
+    if failures and len(failures) == len(results):
+        raise failures[0]
+    for coordinator, result in zip(coordinators.values(), results, strict=True):
+        if isinstance(result, ConfigEntryNotReady):
+            _LOGGER.error(
+                "Error fetching initial data for %s: %s",
+                coordinator.device.name,
+                result,
+            )
 
     entry.runtime_data = coordinators
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)

@@ -20,15 +20,16 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.restore_state import RestoreEntity
 from homeassistant.helpers.typing import StateType
 
-from . import TeslemetryConfigEntry
+from .const import CHARGE_ON_SOLAR_SWITCH_KEY, STEERING_WHEEL_HEAT_UNSUPPORTED_CAR_TYPES
 from .entity import (
+    TeslemetryChargeOnSolarEntity,
     TeslemetryEnergyInfoEntity,
     TeslemetryRootEntity,
     TeslemetryVehiclePollingEntity,
     TeslemetryVehicleStreamEntity,
 )
-from .helpers import handle_command, handle_vehicle_command
-from .models import TeslemetryEnergyData, TeslemetryVehicleData
+from .helpers import async_set_charge_on_solar, handle_command, handle_vehicle_command
+from .models import TeslemetryConfigEntry, TeslemetryEnergyData, TeslemetryVehicleData
 
 PARALLEL_UPDATES = 0
 
@@ -47,6 +48,7 @@ class TeslemetrySwitchEntityDescription(SwitchEntityDescription):
         Callable[[], None],
     ]
     streaming_firmware: str = "2024.26"
+    supported_fn: Callable[[dict], bool] = lambda _: True
     unique_id: str | None = None
 
 
@@ -112,6 +114,10 @@ VEHICLE_DESCRIPTIONS: tuple[TeslemetrySwitchEntityDescription, ...] = (
         off_func=lambda api: api.remote_auto_steering_wheel_heat_climate_request(
             on=False
         ),
+        # Older Model S and X reject the auto steering wheel heat command.
+        supported_fn=lambda data: (
+            data.get("car_type") not in STEERING_WHEEL_HEAT_UNSUPPORTED_CAR_TYPES
+        ),
         scopes=[Scope.VEHICLE_CMDS],
     ),
     TeslemetrySwitchEntityDescription(
@@ -152,6 +158,11 @@ VEHICLE_DESCRIPTIONS: tuple[TeslemetrySwitchEntityDescription, ...] = (
     ),
 )
 
+CHARGE_ON_SOLAR_SWITCH_DESCRIPTION = SwitchEntityDescription(
+    key=CHARGE_ON_SOLAR_SWITCH_KEY,
+    device_class=SwitchDeviceClass.SWITCH,
+)
+
 
 async def async_setup_entry(
     hass: HomeAssistant,
@@ -160,10 +171,15 @@ async def async_setup_entry(
 ) -> None:
     """Set up the Teslemetry Switch platform from a config entry."""
 
+    vehicles_metadata = entry.runtime_data.metadata_coordinator.data.get("vehicles", {})
     entities: list[SwitchEntity] = []
 
     for vehicle in entry.runtime_data.vehicles:
         for description in VEHICLE_DESCRIPTIONS:
+            if not description.supported_fn(
+                vehicles_metadata.get(vehicle.vin, {}).get("config", {})
+            ):
+                continue
             if vehicle.poll or not firmware_at_least(
                 vehicle.firmware, description.streaming_firmware
             ):
@@ -194,6 +210,16 @@ async def async_setup_entry(
         for energysite in entry.runtime_data.energysites
         if energysite.info_coordinator.data.get("components_storm_mode_capable")
     )
+
+    if (store := entry.runtime_data.charge_on_solar_store) is not None:
+        entities.extend(
+            TeslemetryChargeOnSolarSwitchEntity(
+                vehicle,
+                CHARGE_ON_SOLAR_SWITCH_DESCRIPTION,
+                store,
+            )
+            for vehicle in entry.runtime_data.vehicles
+        )
 
     async_add_entities(entities)
 
@@ -381,3 +407,38 @@ class TeslemetryStormModeSwitchEntity(TeslemetryEnergyInfoEntity, SwitchEntity):
         self._attr_is_on = False
         self.coordinator.async_set_command_value(self.key, False)
         self.async_write_ha_state()
+
+
+class TeslemetryChargeOnSolarSwitchEntity(TeslemetryChargeOnSolarEntity, SwitchEntity):
+    """Switch entity for Tesla charge-on-solar mode."""
+
+    @override
+    async def async_added_to_hass(self) -> None:
+        """Handle entity which will be added."""
+        await super().async_added_to_hass()
+        self._attr_is_on = self.vehicle.charge_on_solar_enabled
+
+    async def _async_set_charge_on_solar(self, enabled: bool) -> None:
+        """Set charge-on-solar mode, omitting the upper bound if it isn't known yet."""
+        async with self.vehicle.charge_on_solar_lock:
+            await async_set_charge_on_solar(
+                handle_vehicle_command,
+                self.api,
+                enabled=enabled,
+                lower_charge_limit=self.vehicle.charge_on_solar_lower_limit,
+                charge_limit_soc=self.vehicle.charge_limit_soc,
+            )
+            self.vehicle.charge_on_solar_enabled = enabled
+            self._store.async_save(self.vehicle)
+            self._attr_is_on = enabled
+            self.async_write_ha_state()
+
+    @override
+    async def async_turn_on(self, **kwargs: Any) -> None:
+        """Turn on charge-on-solar mode."""
+        await self._async_set_charge_on_solar(enabled=True)
+
+    @override
+    async def async_turn_off(self, **kwargs: Any) -> None:
+        """Turn off charge-on-solar mode."""
+        await self._async_set_charge_on_solar(enabled=False)
