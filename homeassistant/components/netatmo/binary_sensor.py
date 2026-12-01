@@ -104,6 +104,7 @@ NETATMO_CONNECTIVITY_BINARY_SENSOR_DESCRIPTIONS: Final[
 ] = [
     NetatmoBinarySensorEntityDescription(
         key="reachable",
+        name="Connectivity",
         device_class=BinarySensorDeviceClass.CONNECTIVITY,
     ),
 ]
@@ -134,6 +135,7 @@ NETATMO_OPENING_BINARY_SENSOR_DESCRIPTIONS: Final[
 ] = [
     NetatmoBinarySensorEntityDescription(
         key="opening",
+        name="Opening",
         netatmo_name="status",
         value_fn=OPENING_STATUS_TO_BINARY_SENSOR_STATE.get,
     ),
