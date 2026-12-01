@@ -4,6 +4,7 @@ from collections import deque
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from itertools import islice
+from math import ceil
 import logging
 from time import monotonic, time
 from typing import TYPE_CHECKING, Any
@@ -261,6 +262,9 @@ class NetatmoDataHandler:
         We do up to BATCH_SIZE calls in one update in order
         to minimize the calls on the api service.
         """
+        # Scale the periodic workload to leave capacity for commands and setup.
+        demand = sum(3600 / p.interval for p in self.publisher.values())
+        scale = max(1.0, demand / (self._rate_limit * 0.8))
         # Subscribing, unsubscribing and forced updates change the queue while a
         # fetch is awaited
         batch = list(islice(self._queue, 0, BATCH_SIZE * self._interval_factor))
@@ -283,7 +287,7 @@ class NetatmoDataHandler:
                     MAX_ERROR_BACKOFF,
                 )
             else:
-                data_class.next_scan = time() + data_class.interval
+                data_class.next_scan = time() + ceil(data_class.interval * scale)
 
         self._queue.rotate(BATCH_SIZE)
         cph = self._calls_in_the_last_hour()
@@ -317,6 +321,8 @@ class NetatmoDataHandler:
     @callback
     def async_force_update(self, signal_name: str) -> None:
         """Prioritize data retrieval for given data class entry."""
+        if signal_name not in self.publisher:
+            return
         self.publisher[signal_name].next_scan = time()
         self._queue.rotate(-(self._queue.index(self.publisher[signal_name])))
 
@@ -363,7 +369,7 @@ class NetatmoDataHandler:
 
         if has_error and getattr(pyatmo, "LocalRateLimitError", None) is type(
             publisher.last_error
-        ) and publisher.error_count == 0 and publisher.available:
+        ):
             # A deliberately deferred refresh is not a device outage.
             return True
 
