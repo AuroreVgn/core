@@ -290,6 +290,10 @@ class NetatmoDataHandler:
         _LOGGER.debug("Calls per hour: %i", cph)
         # Keep due publishers queued; the rolling budget reopens automatically.
 
+    def api_calls_in_last_hour(self) -> int:
+        """Return the rolling API call count for diagnostics."""
+        return self._calls_in_the_last_hour()
+
     def _calls_in_the_last_hour(self) -> int:
         """Return how many API calls were made over the trailing hour.
 
@@ -356,6 +360,12 @@ class NetatmoDataHandler:
             if publisher.unavailable_logged:
                 _LOGGER.info("Fetching %s data recovered", signal_name)
                 publisher.unavailable_logged = False
+
+        if has_error and getattr(pyatmo, "LocalRateLimitError", None) is type(
+            publisher.last_error
+        ) and publisher.error_count == 0 and publisher.available:
+            # A deliberately deferred refresh is not a device outage.
+            return True
 
         if has_error:
             publisher.error_count += 1
