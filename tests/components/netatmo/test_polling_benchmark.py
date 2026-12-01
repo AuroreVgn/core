@@ -61,6 +61,4 @@ async def test_daily_polling_benchmark(monkeypatch):
         assert total == 4320
         assert peak == 180
         assert max_gap == 60
-    print(
-        f"polls={total} peak_hour={peak} max_refresh_gap_seconds={max_gap}"
-    )
+    print(f"polls={total} peak_hour={peak} max_refresh_gap_seconds={max_gap}")
