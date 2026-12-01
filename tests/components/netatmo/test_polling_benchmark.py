@@ -1,12 +1,45 @@
 """Measure periodic polling demand using the actual coordinator scheduler."""
 
 from collections import deque
+from contextlib import asynccontextmanager
 from datetime import datetime
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
 
+import pyatmo
+from pyatmo.auth import AbstractAsyncAuth
+
 from homeassistant.components.netatmo import coordinator
 from homeassistant.components.netatmo.coordinator import NetatmoDataHandler
+
+
+class BenchmarkAuth(AbstractAsyncAuth):
+    """Provide a synthetic access token."""
+
+    async def async_get_access_token(self):
+        return "benchmark"
+
+
+class Response:
+    """Minimal successful API response."""
+
+    status = 200
+    headers = {}
+
+    async def json(self):
+        return {"status": "ok"}
+
+
+class Transport:
+    """Record HTTP dispatches without using the network."""
+
+    def __init__(self):
+        self.calls = 0
+
+    @asynccontextmanager
+    async def post(self, url, **kwargs):
+        self.calls += 1
+        yield Response()
 
 
 async def test_daily_polling_benchmark(monkeypatch):
@@ -15,7 +48,10 @@ async def test_daily_polling_benchmark(monkeypatch):
     monkeypatch.setattr(coordinator, "time", lambda: clock)
     monkeypatch.setattr(coordinator, "monotonic", lambda: clock)
     handler = Mock(spec=NetatmoDataHandler)
-    handler.auth = SimpleNamespace()
+    transport = Transport()
+    handler.auth = BenchmarkAuth(websession=transport)
+    if hasattr(handler.auth, "request_statistics"):
+        monkeypatch.setattr("pyatmo.auth.monotonic", lambda: clock)
     handler._calls = deque()
     handler._rate_limit = coordinator.DEV_LIMIT
     handler._interval_factor = coordinator.DEV_FACTOR
@@ -30,9 +66,15 @@ async def test_daily_polling_benchmark(monkeypatch):
     samples = {name: [] for name in handler.publisher}
     window = deque()
     peak = 0
+    rejected = 0
 
     async def fetch(name):
-        nonlocal peak
+        nonlocal peak, rejected
+        try:
+            await handler.auth.async_post_api_request(endpoint="api/homestatus")
+        except pyatmo.ApiError:
+            rejected += 1
+            return False
         handler._calls.append(clock)
         samples[name].append(clock)
         window.append(clock)
@@ -53,12 +95,19 @@ async def test_daily_polling_benchmark(monkeypatch):
         for left, right in zip(times, times[1:], strict=False)
     )
     assert all(len(times) > 1 for times in samples.values())
+    assert transport.calls == total
     if hasattr(NetatmoDataHandler, "api_calls_in_last_hour"):
         assert peak <= coordinator.DEV_LIMIT
         assert total < 4320
         assert max_gap <= 300
-    else:
+    elif not hasattr(handler.auth, "request_statistics"):
         assert total == 4320
         assert peak == 180
         assert max_gap == 60
-    print(f"polls={total} peak_hour={peak} max_refresh_gap_seconds={max_gap}")
+    else:
+        assert peak <= 90
+        assert rejected > 0
+    print(
+        f"HTTP={total} rejected={rejected} peak_hour={peak} "
+        f"max_refresh_gap_seconds={max_gap}"
+    )
