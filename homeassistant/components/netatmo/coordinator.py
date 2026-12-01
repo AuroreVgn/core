@@ -4,8 +4,8 @@ from collections import deque
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from itertools import islice
-from math import ceil
 import logging
+from math import ceil
 from time import monotonic, time
 from typing import TYPE_CHECKING, Any
 
@@ -272,8 +272,10 @@ class NetatmoDataHandler:
             if self._calls_in_the_last_hour() >= self._rate_limit:
                 break
             retry_after = getattr(self.auth, "request_retry_after", None)
-            if callable(retry_after) and retry_after() > 0:
-                break
+            if callable(retry_after):
+                delay = retry_after()
+                if isinstance(delay, (int, float)) and delay > 0:
+                    break
             if data_class.next_scan > time():
                 continue
 
@@ -324,7 +326,8 @@ class NetatmoDataHandler:
         if signal_name not in self.publisher:
             return
         self.publisher[signal_name].next_scan = time()
-        self._queue.rotate(-(self._queue.index(self.publisher[signal_name])))
+        if self.publisher[signal_name] in self._queue:
+            self._queue.rotate(-self._queue.index(self.publisher[signal_name]))
 
     async def handle_event(self, event: dict) -> None:
         """Handle webhook events."""
@@ -342,7 +345,8 @@ class NetatmoDataHandler:
 
     async def async_fetch_data(self, signal_name: str) -> bool:
         """Fetch data and notify."""
-        self._calls.append(monotonic())
+        if not isinstance(getattr(self.auth, "calls_in_last_hour", None), int):
+            self._calls.append(monotonic())
         publisher = self.publisher[signal_name]
         has_error = False
         try:
@@ -354,6 +358,10 @@ class NetatmoDataHandler:
             TimeoutError,
             aiohttp.ClientConnectionError,
         ) as err:
+            if isinstance(err, getattr(pyatmo, "LocalRateLimitError", ())):
+                # Local deferrals must not affect device availability.
+                publisher.last_error = err
+                return True
             has_error = True
             publisher.last_error = err
             if not publisher.unavailable_logged:
@@ -366,12 +374,6 @@ class NetatmoDataHandler:
             if publisher.unavailable_logged:
                 _LOGGER.info("Fetching %s data recovered", signal_name)
                 publisher.unavailable_logged = False
-
-        if has_error and getattr(pyatmo, "LocalRateLimitError", None) is type(
-            publisher.last_error
-        ):
-            # A deliberately deferred refresh is not a device outage.
-            return True
 
         if has_error:
             publisher.error_count += 1
