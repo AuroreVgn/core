@@ -42,7 +42,9 @@ async def async_get_config_entry_diagnostics(
                 "webhook_registered": data_handler.webhook_registered,
                 "webhook_delivering": data_handler.webhook_delivering,
                 "api_calls_last_hour": data_handler.api_calls_in_last_hour(),
-                "api_statistics": api_statistics if isinstance(api_statistics, dict) else None,
+                "api_statistics": api_statistics
+                if isinstance(api_statistics, dict)
+                else None,
             },
             TO_REDACT,
         ),

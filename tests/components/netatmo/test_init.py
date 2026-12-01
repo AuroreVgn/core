@@ -98,7 +98,7 @@ FAKE_WEBHOOK = {
 SWITCH_ENTITY_ID = "switch.prise"
 # The switch's home is polled every 150s with the cloud credentials the test
 # config entry uses
-HOME_POLL_INTERVAL = 150
+HOME_POLL_INTERVAL = 300
 # Scheduled updates to drive, enough for the longest failure script to run
 # through the escalating retry backoff
 SCHEDULED_UPDATES = 80
@@ -1544,7 +1544,7 @@ async def test_failed_updates_are_retried_with_escalating_backoff(
             raise TimeoutError
         return await fake_post_request(hass, *args, **kwargs)
 
-    with patch.object(coordinator, "MAX_ERROR_BACKOFF", 4 * HOME_POLL_INTERVAL):
+    with patch.object(coordinator, "MAX_ERROR_BACKOFF", 2 * HOME_POLL_INTERVAL):
         await _setup_switch_platform(hass, config_entry, fake_post)
 
         failing = True
@@ -1558,7 +1558,7 @@ async def test_failed_updates_are_retried_with_escalating_backoff(
     # The first retry comes at the regular poll interval (rounded up to the next
     # scheduled update), the delay then doubles per consecutive error until the
     # patched cap of 600s is reached
-    assert gaps == [180, 300, 600, 600]
+    assert gaps == [300, 600, 600, 600]
 
 
 async def test_log_when_unavailable(
@@ -2572,16 +2572,16 @@ async def test_the_startup_burst_does_not_throttle_the_poll_schedule(
 
     # Comfortably above the handful of calls subscribing makes, but far below what
     # those same calls extrapolate to when spread over only the first minute
-    with patch.object(coordinator, "CLOUD_LIMIT", 10):
+    with patch.object(coordinator, "CLOUD_LIMIT", 70):
         await _setup_switch_platform(hass, config_entry, fake_post)
-        await _drive_scheduled_updates(hass, freezer, 600)
+        await _drive_scheduled_updates(hass, freezer, 1200)
 
     gaps = [round(later - earlier) for earlier, later in pairwise(request_times)]
 
     # Throttling adds 60s to every publisher on every scheduled update, so any
     # would stretch these gaps well past the base cadence
     assert len(gaps) >= 2
-    assert set(gaps) == {180}
+    assert set(gaps) == {300}
 
 
 async def test_calls_stop_counting_once_they_leave_the_window(

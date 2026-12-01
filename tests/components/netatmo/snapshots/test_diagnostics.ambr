@@ -571,6 +571,8 @@
       }),
     }),
     'info': dict({
+      'api_calls_last_hour': 9,
+      'api_statistics': None,
       'data': dict({
         'auth_implementation': 'cloud',
         'token': dict({
