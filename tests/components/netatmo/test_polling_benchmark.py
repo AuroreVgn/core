@@ -3,6 +3,7 @@
 from collections import deque
 from contextlib import asynccontextmanager
 from datetime import datetime
+from itertools import pairwise
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
 
@@ -17,6 +18,7 @@ class BenchmarkAuth(AbstractAsyncAuth):
     """Provide a synthetic access token."""
 
     async def async_get_access_token(self) -> str:
+        """Return the synthetic token."""
         return "benchmark"
 
 
@@ -28,9 +30,11 @@ class Response:
     headers = {"content-type": "application/json"}
 
     async def read(self):
+        """Return the encoded response."""
         return b'{"status": "ok"}'
 
     async def json(self):
+        """Return the response payload."""
         return {"status": "ok"}
 
 
@@ -38,10 +42,12 @@ class Transport:
     """Record HTTP dispatches without using the network."""
 
     def __init__(self):
+        """Initialize the dispatch counter."""
         self.calls = 0
 
     @asynccontextmanager
     async def post(self, url, **kwargs):
+        """Record an HTTP dispatch and return a synthetic response."""
         self.calls += 1
         yield Response()
 
@@ -96,7 +102,7 @@ async def test_daily_polling_benchmark(monkeypatch):
     max_gap = max(
         right - left
         for times in samples.values()
-        for left, right in zip(times, times[1:], strict=False)
+        for left, right in pairwise(times)
     )
     assert all(len(times) > 1 for times in samples.values())
     assert transport.calls == total
@@ -111,7 +117,7 @@ async def test_daily_polling_benchmark(monkeypatch):
     else:
         assert peak <= 90
         assert rejected > 0
-    print(
+    print(  # noqa: T201 - benchmark output for CI
         f"HTTP={total} rejected={rejected} peak_hour={peak} "
         f"max_refresh_gap_seconds={max_gap}"
     )
