@@ -104,7 +104,6 @@ NETATMO_CONNECTIVITY_BINARY_SENSOR_DESCRIPTIONS: Final[
 ] = [
     NetatmoBinarySensorEntityDescription(
         key="reachable",
-        name="Connectivity",
         device_class=BinarySensorDeviceClass.CONNECTIVITY,
     ),
 ]
@@ -401,8 +400,6 @@ class NetatmoOpeningBinarySensor(NetatmoBinarySensor):
         )
         if translation_key is not None:
             self._attr_translation_key = translation_key
-        else:
-            self._attr_name = self._attr_device_class.value.replace("_", " ").capitalize()
 
     @callback
     @override
