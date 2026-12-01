@@ -34,6 +34,7 @@ async def async_get_config_entry_diagnostics(
     data_handler = config_entry.runtime_data
 
     statistics = getattr(data_handler.auth, "request_statistics", None)
+    api_statistics = statistics() if callable(statistics) else None
     return {
         "info": async_redact_data(
             {
@@ -41,7 +42,7 @@ async def async_get_config_entry_diagnostics(
                 "webhook_registered": data_handler.webhook_registered,
                 "webhook_delivering": data_handler.webhook_delivering,
                 "api_calls_last_hour": data_handler.api_calls_in_last_hour(),
-                "api_statistics": statistics() if callable(statistics) else None,
+                "api_statistics": api_statistics if isinstance(api_statistics, dict) else None,
             },
             TO_REDACT,
         ),
