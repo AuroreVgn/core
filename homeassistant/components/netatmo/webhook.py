@@ -41,7 +41,7 @@ from .const import (
     WEBHOOK_PUSH_TYPE,
     WEBHOOK_RETRY_DELAY,
 )
-from .coordinator import NetatmoConfigEntry, NetatmoDataHandler
+from .coordinator import ACCOUNT, HOME, NetatmoConfigEntry, NetatmoDataHandler
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -74,6 +74,26 @@ async def async_handle_webhook(
     if entry is None:
         return
     data_handler = entry.runtime_data
+
+    if not isinstance(data, dict):
+        return
+
+    process = getattr(data_handler.account, "process_webhook", None)
+    if callable(process) and data.get(WEBHOOK_PUSH_TYPE) in (
+        "device_event", "topology_changed"
+    ):
+        result = await process(data)
+        if result.touched_ids and result.home_id:
+            publisher = data_handler.publisher.get(f"{HOME}-{result.home_id}")
+            if publisher is not None:
+                for subscriber in tuple(publisher.subscriptions):
+                    if subscriber is not None:
+                        subscriber()
+        for scope in result.refresh_scope:
+            if scope.value == "topology":
+                data_handler.async_force_update(ACCOUNT)
+            elif scope.value == "status" and result.home_id:
+                data_handler.async_force_update(f"{HOME}-{result.home_id}")
 
     event_type = data.get(ATTR_EVENT_TYPE)
 
