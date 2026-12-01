@@ -41,11 +41,14 @@ async def test_entry_diagnostics(
 
     await hass.async_block_till_done()
 
-    assert await get_diagnostics_for_config_entry(
-        hass, hass_client, config_entry
-    ) == snapshot(
+    diagnostics = await get_diagnostics_for_config_entry(hass, hass_client, config_entry)
+    assert diagnostics["info"]["data"]["token"]["scope"] == (
+        config_entry.data["token"]["scope"]
+    )
+    assert diagnostics == snapshot(
         exclude=paths(
             "info.data.token.expires_at",
+            "info.data.token.scope",
             "info.entry_id",
             "info.created_at",
             "info.modified_at",
