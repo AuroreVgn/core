@@ -87,10 +87,10 @@ PUBLISHERS = {
 }
 
 BATCH_SIZE = 3
-DEV_FACTOR = 7
-DEV_LIMIT = 400
-CLOUD_FACTOR = 2
-CLOUD_LIMIT = 150
+DEV_FACTOR = 1
+DEV_LIMIT = 70
+CLOUD_FACTOR = 1
+CLOUD_LIMIT = 70
 DEFAULT_INTERVALS = {
     ACCOUNT: 10800,
     HOME: 300,
@@ -265,6 +265,8 @@ class NetatmoDataHandler:
         # fetch is awaited
         batch = list(islice(self._queue, 0, BATCH_SIZE * self._interval_factor))
         for data_class in batch:
+            if self._calls_in_the_last_hour() >= self._rate_limit:
+                break
             if data_class.next_scan > time():
                 continue
 
@@ -299,6 +301,9 @@ class NetatmoDataHandler:
         so that the NTP correction a host without a real time clock makes shortly
         after booting cannot expire or retain the wrong calls.
         """
+        actual_calls = getattr(self.auth, "calls_in_last_hour", None)
+        if isinstance(actual_calls, int):
+            return actual_calls
         cutoff = monotonic() - RATE_LIMIT_WINDOW
         while self._calls and self._calls[0] < cutoff:
             self._calls.popleft()
