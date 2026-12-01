@@ -23,7 +23,7 @@ jobs:
           python-version-file: .python-version
       - name: Install Home Assistant test environment
         run: |
-          python -m pip install -e . -r requirements_test.txt -r requirements_test_pre_commit.txt './packages/pytest-homeassistant[bluetooth]'
+          python -m pip install -e . -r requirements_test.txt -r requirements_test_pre_commit.txt './packages/pytest-homeassistant[bluetooth]' ./packages/hassfest
           python -m script.install_integration_requirements netatmo cloud camera stream conversation assist_pipeline tts
       - name: Install pyatmo for selected matrix target
         run: |
