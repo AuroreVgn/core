@@ -54,9 +54,10 @@ jobs:
       - name: Run Netatmo suite
         run: python -m pytest -vv --tb=short -o faulthandler_timeout=15 --maxfail=20 --junitxml=netatmo-results.xml tests/components/netatmo
       - name: Compare coordinator polling benchmark
+        if: ${{ !cancelled() }}
         run: |
           if [ "${{ matrix.ref }}" = "dev" ]; then
-            git fetch --depth=1 origin fix/netatmo-march-api-budget
+            git fetch --depth=1 origin "${{ github.sha }}"
             git show FETCH_HEAD:tests/components/netatmo/test_polling_benchmark.py > tests/components/netatmo/test_polling_benchmark.py
           fi
           python -m pytest -q -s tests/components/netatmo/test_polling_benchmark.py
