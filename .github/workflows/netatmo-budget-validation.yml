@@ -1,10 +1,14 @@
 name: Netatmo budget validation
+
 on:
   push:
-    branches: [fix/netatmo-march-api-budget]
+    branches:
+      - fix/netatmo-march-api-budget
   workflow_dispatch:
+
 permissions:
   contents: read
+
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -17,18 +21,23 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version-file: .python-version
-      - run: python -m pip install -e . -r requirements_test.txt -r requirements_test_pre_commit.txt './packages/pytest-homeassistant[bluetooth]'
-      # The Netatmo test fixtures import camera/stream modules, which have
-      # optional runtime requirements not included in the base Core install.
-      - run: sudo apt-get update && sudo apt-get install -y libturbojpeg0
-      - run: python -m pip install 'numpy==2.3.2' 'av==19.0.2' 'PyTurboJPEG==1.8.3'
-      # Netatmo imports Cloud, which imports Assist Pipeline and Conversation.
-      # Install the pinned transitive integration requirements from Core.
-      - run: python -m pip install 'gazetteer-matcher==1.1.0' 'hassil==3.13.1' 'home-assistant-intents==2026.11.25' 'pymicro-vad==1.0.1' 'pyspeex-noise==1.0.2' 'openai==3.60.0' 'mutagen==1.48.1'
-      - run: python -m pip install pyatmo==9.9.0
-      - if: matrix.pyatmo == 'development'
-        run: python -m pip install --upgrade 'git+https://github.com/AuroreVgn/pyatmo.git@fix/api-rate-limit-coordination'
-      - run: python -m pip show pyatmo
-      - run: python -m pytest tests/components/netatmo
-      - run: ruff check --no-fix homeassistant/components/netatmo tests/components/netatmo
-      - run: ruff format --check homeassistant/components/netatmo tests/components/netatmo
+      - name: Install Home Assistant test environment
+        run: |
+          python -m pip install -e . -r requirements_test.txt -r requirements_test_pre_commit.txt './packages/pytest-homeassistant[bluetooth]'
+          python -m script.install_integration_requirements netatmo cloud camera stream conversation assist_pipeline tts
+      - name: Install pyatmo for selected matrix target
+        run: |
+          if [ "${{ matrix.pyatmo }}" = "stable" ]; then
+            python -m pip install --upgrade 'pyatmo==9.9.0'
+          else
+            python -m pip install --upgrade 'git+https://github.com/AuroreVgn/pyatmo.git@fix/api-rate-limit-coordination'
+          fi
+          python -m pip show pyatmo
+      - name: Run Netatmo tests
+        run: python -m pytest tests/components/netatmo
+      - name: Ruff lint
+        if: always()
+        run: ruff check --no-fix homeassistant/components/netatmo tests/components/netatmo
+      - name: Ruff format
+        if: always()
+        run: ruff format --check homeassistant/components/netatmo tests/components/netatmo
