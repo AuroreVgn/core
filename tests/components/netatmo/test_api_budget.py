@@ -15,6 +15,8 @@ async def test_polling_pauses_at_budget_or_cooldown(calls, delay):
     handler = Mock(spec=NetatmoDataHandler)
     publisher = Mock()
     handler._queue = deque([publisher])
+    publisher.interval = 300
+    handler.publisher = {"home": publisher}
     handler._interval_factor = 1
     handler._rate_limit = 70
     handler._calls_in_the_last_hour.return_value = calls
