@@ -1,0 +1,26 @@
+name: Netatmo budget validation
+on:
+  push:
+    branches: [fix/netatmo-march-api-budget]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        pyatmo: [stable, development]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version-file: .python-version
+      - run: python -m pip install -e . -r requirements_test.txt
+      - run: python -m pip install pyatmo==9.9.0
+      - if: matrix.pyatmo == 'development'
+        run: python -m pip install --upgrade 'git+https://github.com/AuroreVgn/pyatmo.git@fix/api-rate-limit-coordination'
+      - run: python -m pytest tests/components/netatmo
+      - run: ruff check --no-fix homeassistant/components/netatmo tests/components/netatmo
+      - run: ruff format --check homeassistant/components/netatmo tests/components/netatmo
