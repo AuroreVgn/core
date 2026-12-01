@@ -35,8 +35,8 @@ jobs:
           python -m pip show pyatmo
       - name: Generate integration translations
         run: python -m script.translations develop --all
-      - name: Run focused Netatmo regression test
-        run: python -m pytest -vv -x --tb=short tests/components/netatmo/test_binary_sensor.py
+      - name: Run Netatmo suite
+        run: python -m pytest -q -x --tb=short tests/components/netatmo
       - name: Ruff lint
         if: always()
         run: ruff check --no-fix homeassistant/components/netatmo tests/components/netatmo
