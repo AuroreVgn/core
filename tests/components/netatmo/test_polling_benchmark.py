@@ -100,9 +100,7 @@ async def test_daily_polling_benchmark(monkeypatch):
 
     total = sum(map(len, samples.values()))
     max_gap = max(
-        right - left
-        for times in samples.values()
-        for left, right in pairwise(times)
+        right - left for times in samples.values() for left, right in pairwise(times)
     )
     assert all(len(times) > 1 for times in samples.values())
     assert transport.calls == total
