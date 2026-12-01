@@ -17,7 +17,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version-file: .python-version
-      - run: python -m pip install -e . -r requirements_test.txt ruff
+      - run: python -m pip install -e . -r requirements_test.txt -r requirements_test_pre_commit.txt pytest-homeassistant-custom-component
       - run: python -m pip install pyatmo==9.9.0
       - if: matrix.pyatmo == 'development'
         run: python -m pip install --upgrade 'git+https://github.com/AuroreVgn/pyatmo.git@fix/api-rate-limit-coordination'
