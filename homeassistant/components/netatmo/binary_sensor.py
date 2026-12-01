@@ -135,7 +135,6 @@ NETATMO_OPENING_BINARY_SENSOR_DESCRIPTIONS: Final[
 ] = [
     NetatmoBinarySensorEntityDescription(
         key="opening",
-        name="Opening",
         netatmo_name="status",
         value_fn=OPENING_STATUS_TO_BINARY_SENSOR_STATE.get,
     ),
@@ -402,6 +401,8 @@ class NetatmoOpeningBinarySensor(NetatmoBinarySensor):
         )
         if translation_key is not None:
             self._attr_translation_key = translation_key
+        else:
+            self._attr_name = self._attr_device_class.value.replace("_", " ").title()
 
     @callback
     @override
