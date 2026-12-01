@@ -80,7 +80,8 @@ async def async_handle_webhook(
 
     process = getattr(data_handler.account, "process_webhook", None)
     if callable(process) and data.get(WEBHOOK_PUSH_TYPE) in (
-        "device_event", "topology_changed"
+        "device_event",
+        "topology_changed",
     ):
         result = await process(data)
         if result.touched_ids and result.home_id:
